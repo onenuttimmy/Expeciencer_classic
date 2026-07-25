@@ -8,6 +8,35 @@
 local ADDON_NAME, Addon = ...;
 local _;
 
+------------------------------------------------------------
+-- Reputation API compatibility
+------------------------------------------------------------
+
+local function GetWatchedFactionInfoCompat()
+    if type(_G.GetWatchedFactionInfo) == "function" then
+        return _G.GetWatchedFactionInfo()
+    end
+
+    if C_Reputation
+        and type(C_Reputation.GetWatchedFactionData) == "function"
+    then
+        local data = C_Reputation.GetWatchedFactionData()
+
+        if not data then
+            return nil
+        end
+
+        return data.name,
+            data.reaction,
+            data.currentReactionThreshold,
+            data.nextReactionThreshold,
+            data.currentStanding,
+            data.factionID
+    end
+
+    return nil
+end
+
 -- SAFE REGISTRATION
 local module = Addon:GetModule("reputation", true)
 if not module then
@@ -37,7 +66,7 @@ module.hasCustomMouseCallback = true;
 -- 1. HELPER FUNCTIONS 
 ------------------------------------------------------------
 
--- CLASSIC HELPER: Find ID by name because Classic GetWatchedFactionInfo often lacks returns
+-- CLASSIC HELPER: Find ID by name because Classic GetWatchedFactionInfoCompat often lacks returns
 function module:GetReputationID(faction_name)
     local numFactions = GetNumFactions();
     local index = 1;
@@ -89,18 +118,19 @@ end
 ------------------------------------------------------------
 
 function module:UPDATE_FACTION(event, ...)
-    local name = GetWatchedFactionInfo();
-    
-    -- We removed levelUpRequiresAction (Paragon) logic here as it doesn't exist in Classic
-    
-    local instant = false;
-    if(name ~= module.Tracked or not name) then
-        instant = true;
-        module.AutoWatchUpdate = 0;
+    local name = GetWatchedFactionInfoCompat()
+    local instant = false
+
+    if name ~= module.Tracked or not name then
+        instant = true
+        module.AutoWatchUpdate = 0
     end
-    module.Tracked = name;
-    
-    module:Refresh(instant);
+
+    module.Tracked = name
+
+    if type(module.Refresh) == "function" then
+        module:Refresh(instant)
+    end
 end
 
 local reputationPattern = FACTION_STANDING_INCREASED:gsub("%%s", "(.-)"):gsub("%%d", "(%%d*)%%");
@@ -146,7 +176,7 @@ function module:Initialize()
     module:RegisterEvent("UPDATE_FACTION");
     module:RegisterEvent("CHAT_MSG_COMBAT_FACTION_CHANGE");
     
-    local name = GetWatchedFactionInfo();
+    local name = GetWatchedFactionInfoCompat();
     module.Tracked = name;
     
     if(name) then
@@ -192,7 +222,7 @@ function module:OnMouseWheel(delta)
         if(not recentRepsList or #recentRepsList == 0) then return end
         
         local currentIndex = nil;
-        local name = GetWatchedFactionInfo();
+        local name = GetWatchedFactionInfoCompat();
         if(name) then
             currentIndex = module.recentReputations[name] and module.recentReputations[name].sortedIndex or 1;
         else
@@ -222,7 +252,7 @@ function module:GetText()
     local primaryText = {};
     local secondaryText = {};
     
-    local name, standing, minReputation, maxReputation, currentReputation, factionID = GetWatchedFactionInfo();
+    local name, standing, minReputation, maxReputation, currentReputation, factionID = GetWatchedFactionInfoCompat();
     
     -- Fallback for name/ID in Classic
     if (not factionID and name) then
@@ -270,11 +300,11 @@ function module:GetText()
 end
 
 function module:HasChatMessage()
-    return GetWatchedFactionInfo() ~= nil, "No watched reputation.";
+    return GetWatchedFactionInfoCompat() ~= nil, "No watched reputation.";
 end
 
 function module:GetChatMessage()
-    local name, standing, minReputation, maxReputation, currentReputation, factionID = GetWatchedFactionInfo();
+    local name, standing, minReputation, maxReputation, currentReputation, factionID = GetWatchedFactionInfoCompat();
     
     if (not factionID and name) then _, factionID = module:GetReputationID(name) end
 
@@ -319,7 +349,7 @@ function module:GetBarData()
     data.visual   = nil;
     
     if(module:HasWatchedReputation()) then
-        local name, standing, minReputation, maxReputation, currentReputation, factionID = GetWatchedFactionInfo();
+        local name, standing, minReputation, maxReputation, currentReputation, factionID = GetWatchedFactionInfoCompat();
         
         if (not factionID and name) then _, factionID = module:GetReputationID(name) end
         
@@ -567,7 +597,7 @@ function module:GetReputationsMenu()
 end
 
 function module:HasWatchedReputation()
-    return GetWatchedFactionInfo() ~= nil;
+    return GetWatchedFactionInfoCompat() ~= nil;
 end
 
 function module:AllowedToBufferUpdate()
@@ -590,7 +620,7 @@ function module:Update(elapsed)
                 end
             end
             
-            local name = GetWatchedFactionInfo();
+            local name = GetWatchedFactionInfoCompat();
             if (selectedFaction and selectedFaction ~= name) then
                 local factionListIndex, factionID = module:GetReputationID(selectedFaction);
                 if(factionListIndex) then
